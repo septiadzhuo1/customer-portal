@@ -1,0 +1,180 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum InvoiceStatus {
+  PENDING
+  PAID
+  OVERDUE
+}
+
+enum NotificationType {
+  SYSTEM
+  BOOKING
+  PAYMENT
+  PROMO
+}
+
+model User {
+  id             String                @id @default(cuid())
+  email          String                @unique
+  password       String
+  role           Role                  @default(CUSTOMER)
+  isActive       Boolean               @default(true)
+  profile        Profile?
+  addresses      Address[]
+  bookings       Booking[]
+  invoices       Invoice[]
+  notifications  Notification[]
+  promoUsages    PromoUsage[]
+  resetTokens    PasswordResetToken[]
+  auditLogs      AuditLog[]            @relation("AuditActor")
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+}
+
+model Profile {
+  id        String  @id @default(cuid())
+  firstName String?
+  lastName  String?
+  phone     String?
+  avatarUrl String?
+  userId    String  @unique
+  user      User    @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Address {
+  id        String  @id @default(cuid())
+  label     String?
+  line1     String
+  line2     String?
+  city      String
+  state     String?
+  postal    String?
+  country   String
+  isDefault Boolean @default(false)
+  user      User    @relation(fields: [userId], references: [id])
+  userId    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Booking {
+  id                String         @id @default(cuid())
+  reference         String         @unique
+  title             String
+  description       String?
+  user              User           @relation(fields: [userId], references: [id])
+  userId            String
+  status            BookingStatus  @default(PENDING)
+  startsAt          DateTime
+  endsAt            DateTime
+  total             Decimal        @db.Decimal(10, 2)
+  promo             Promo?         @relation(fields: [promoId], references: [id])
+  promoId           String?
+  invoice           Invoice?       @relation("BookingInvoice")
+  cancellationReason String?
+  cancelledAt       DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+}
+
+model Invoice {
+  id        String        @id @default(cuid())
+  number    String        @unique
+  user      User          @relation(fields: [userId], references: [id])
+  userId    String
+  booking   Booking?      @relation("BookingInvoice", fields: [bookingId], references: [id])
+  bookingId String?       @unique
+  amount    Decimal       @db.Decimal(10, 2)
+  currency  String        @default("IDR")
+  status    InvoiceStatus @default(PENDING)
+  pdfUrl    String?
+  issuedAt  DateTime      @default(now())
+  paidAt    DateTime?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+}
+
+model Promo {
+  id             String        @id @default(cuid())
+  code           String        @unique
+  description    String?
+  discountType   String
+  discountValue  Decimal       @db.Decimal(5, 2)
+  maxRedeem      Int?
+  startsAt       DateTime?
+  endsAt         DateTime?
+  isActive       Boolean       @default(true)
+  bookings       Booking[]
+  usages         PromoUsage[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+model PromoUsage {
+  id              String   @id @default(cuid())
+  promo           Promo    @relation(fields: [promoId], references: [id])
+  promoId         String
+  user            User     @relation(fields: [userId], references: [id])
+  userId          String
+  bookingId       String?
+  discountApplied Decimal? @db.Decimal(10, 2)
+  createdAt       DateTime @default(now())
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  type      NotificationType @default(SYSTEM)
+  title     String
+  body      String
+  read      Boolean          @default(false)
+  readAt    DateTime?
+  user      User             @relation(fields: [userId], references: [id])
+  userId    String
+  createdAt DateTime         @default(now())
+}
+
+model PasswordResetToken {
+  id         String   @id @default(cuid())
+  token      String   @unique
+  user       User     @relation(fields: [userId], references: [id])
+  userId     String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime @default(now())
+}
+
+model AuditLog {
+  id        String @id @default(cuid())
+  actor     User?  @relation("AuditActor", fields: [actorId], references: [id])
+  actorId   String?
+  action    String
+  metadata  Json?
+  createdAt DateTime @default(now())
+}
